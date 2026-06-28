@@ -237,6 +237,7 @@ celerybeat.pid
 # Environments
 .env
 .venv
+.venv-torch
 env/
 venv/
 ENV/
