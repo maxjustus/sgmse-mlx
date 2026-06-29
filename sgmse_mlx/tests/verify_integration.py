@@ -40,13 +40,14 @@ import mlx.core as mx
 from sgmse.model import ScoreModel as TorchSM
 from sgmse_mlx.model import ScoreModel as MlxSM
 
-SCRATCH = (
-    "/private/tmp/claude-502/-Users-audio-dev-audio-sgmse-mlx/"
-    "8a30d746-b2cb-421e-89c7-38fa2a7e245e/scratchpad"
-)
-CKPT = f"{SCRATCH}/vb_demand.ckpt"
-WEIGHTS = f"{SCRATCH}/vb_demand.safetensors"
-CONFIG = f"{SCRATCH}/vb_demand.config.json"
+# This parity test needs the VoiceBank-DEMAND checkpoint + its converted
+# artifacts. Point it at them via env vars (defaults assume a local ./checkpoints
+# dir); the test skips cleanly if the files are absent.
+import os
+
+CKPT = os.environ.get("SGMSE_CKPT", "checkpoints/vb_demand.ckpt")
+WEIGHTS = os.environ.get("SGMSE_WEIGHTS", "checkpoints/vb_demand.safetensors")
+CONFIG = os.environ.get("SGMSE_CONFIG", "checkpoints/vb_demand.config.json")
 
 SCORE_GATE = 1e-4
 
@@ -80,6 +81,14 @@ def torch_score(model, xt_np, y_np, t_np):
 
 def main():
     discrepancies = []
+
+    missing = [p for p in (CKPT, WEIGHTS, CONFIG) if not os.path.exists(p)]
+    if missing:
+        print("SKIP verify_integration: missing checkpoint artifacts:")
+        for p in missing:
+            print(f"  - {p}")
+        print("Set SGMSE_CKPT / SGMSE_WEIGHTS / SGMSE_CONFIG, or run convert.py first.")
+        return
 
     # ------------------------------------------------------------------ load
     print("Loading raw ckpt (torch.load, weights_only=False) ...")

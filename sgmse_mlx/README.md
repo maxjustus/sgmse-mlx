@@ -47,24 +47,42 @@ uv venv .venv-torch
 uv pip install --python .venv-torch/bin/python torch numpy mlx pytorch-lightning torchaudio
 ```
 
+## Pretrained models
+
+`sgmse_mlx/download.py` collates the published checkpoint sources (run `--list`):
+
+| name          | backbone     | sr    | task |
+| ------------- | ------------ | ----- | ---- |
+| `vb-demand`   | `ncsnpp`     | 16000 | enhancement (VoiceBank-DEMAND) |
+| `wsj0-chime3` | `ncsnpp`     | 16000 | enhancement (WSJ0-CHiME3) |
+| `wsj0-reverb` | `ncsnpp`     | 16000 | dereverberation (WSJ0-REVERB) |
+| `ears-wham`   | `ncsnpp_48k` | 48000 | enhancement (EARS-WHAM) |
+| `ears-reverb` | `ncsnpp_48k` | 48000 | dereverberation (EARS-Reverb) |
+| `sb-vb-dmd`   | `ncsnpp_v2`  | 16000 | Schrödinger-Bridge (SB_VB-DMD) |
+
+`dcunet` has no published checkpoint (the port is structural only).
+
 ## Usage
 
-1. Download a checkpoint (see the upstream README for links), e.g. VoiceBank-DEMAND:
+1. Download a checkpoint (needs `gdown` for the Google-Drive ones):
 
 ```
-.venv-torch/bin/python -m gdown 1_H3EXvhcYBhOZ9QNUcD5VZHc6ktrRbwQ -O vb_demand.ckpt
+.venv-torch/bin/python -m sgmse_mlx.download vb-demand --out-dir checkpoints
 ```
+
+It prints the exact `convert` command to run next (including `--sr` for 48 kHz models).
 
 2. Convert it to MLX weights + a config (runs in the torch env):
 
 ```
 PYTHONPATH=. .venv-torch/bin/python -m sgmse_mlx.convert \
-    --ckpt vb_demand.ckpt --out-weights vb.safetensors --out-config vb.config.json
+    --ckpt checkpoints/vb_demand.ckpt \
+    --out-weights vb.safetensors --out-config vb.config.json
 ```
 
 The converter folds the EMA weights, transposes conv weights to MLX's NHWC layout, and
 writes the inference config from the checkpoint's hyperparameters. For the 48 kHz EARS
-checkpoints (which don't record a sample rate), pass `--sr 48000`.
+checkpoints (which don't record a sample rate), add `--sr 48000`.
 
 3. Enhance audio (runs in the pure MLX env, no torch):
 
@@ -99,6 +117,20 @@ Parity tests against the PyTorch reference (need the `.venv-torch` env):
 PYTHONPATH=. .venv-torch/bin/python sgmse_mlx/tests/test_layers.py
 PYTHONPATH=. .venv-torch/bin/python sgmse_mlx/tests/test_backbones_decollapsed.py
 PYTHONPATH=. .venv-torch/bin/python sgmse_mlx/tests/test_dcunet.py
+```
+
+`tests/verify_integration.py` is an end-to-end parity test against a real checkpoint;
+point it at one via `SGMSE_CKPT` / `SGMSE_WEIGHTS` / `SGMSE_CONFIG` (it skips if absent).
+
+## Benchmark
+
+`sgmse_mlx/benchmark.py` times the NCSN++ forward MLX/Metal vs PyTorch/CPU on the same
+machine. On an M4 Max the MLX path is ~6.5x faster per forward (93 ms vs 603 ms);
+stock PyTorch can't use the Mac GPU at all because the upstream `upfirdn2d` op has only
+CUDA + CPU paths (it errors on MPS).
+
+```
+PYTHONPATH=. .venv-torch/bin/python -m sgmse_mlx.benchmark --ckpt checkpoints/vb_demand.ckpt
 ```
 
 ## Notes
