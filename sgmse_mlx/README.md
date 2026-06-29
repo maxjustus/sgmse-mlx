@@ -64,40 +64,41 @@ uv pip install --python .venv-torch/bin/python torch numpy mlx pytorch-lightning
 
 ## Usage
 
-1. Download a checkpoint (needs `gdown` for the Google-Drive ones):
+Pass a model name; it downloads + converts on first use, caches the result, and runs:
 
 ```
-.venv-torch/bin/python -m sgmse_mlx.download vb-demand --out-dir checkpoints
-```
-
-It prints the exact `convert` command to run next (including `--sr` for 48 kHz models).
-
-2. Convert it to MLX weights + a config (runs in the torch env):
-
-```
-PYTHONPATH=. .venv-torch/bin/python -m sgmse_mlx.convert \
-    --ckpt checkpoints/vb_demand.ckpt \
-    --out-weights vb.safetensors --out-config vb.config.json
-```
-
-The converter folds the EMA weights, transposes conv weights to MLX's NHWC layout, and
-writes the inference config from the checkpoint's hyperparameters. For the 48 kHz EARS
-checkpoints (which don't record a sample rate), add `--sr 48000`.
-
-3. Enhance audio (runs in the pure MLX env, no torch):
-
-```
-PYTHONPATH=. .venv/bin/python -m sgmse_mlx.enhance \
-    --weights vb.safetensors --config vb.config.json \
+PYTHONPATH=. python -m sgmse_mlx.enhance --model vb-demand \
     --input noisy.wav --output enhanced.wav
 ```
 
-Or from Python:
-
 ```python
 from sgmse_mlx.model import ScoreModel
-model = ScoreModel.from_pretrained("vb.safetensors", "vb.config.json")
-enhanced = model.enhance(noisy_waveform)  # numpy float32, 1-D
+model = ScoreModel.from_pretrained("vb-demand")   # cached after first call
+enhanced = model.enhance(noisy_waveform)          # numpy float32, 1-D
+```
+
+First use of a given model downloads the checkpoint and converts it, which requires
+PyTorch (see "conversion" in Setup) and `gdown` for the Google-Drive checkpoints.
+The converted artifacts are cached under `~/.cache/sgmse_mlx` (override with `$SGMSE_CACHE`),
+so every later run needs neither network nor torch. The `--sr` for 48 kHz models is applied
+automatically from the model registry.
+
+### Explicit / offline conversion
+
+To convert once on a machine with torch and ship just the artifacts (no torch at the
+destination), run the steps manually:
+
+```
+# download (prints the matching convert command)
+PYTHONPATH=. .venv-torch/bin/python -m sgmse_mlx.download ears-wham --out-dir checkpoints
+# convert (folds EMA, transposes convs to NHWC, writes config from hyperparameters)
+PYTHONPATH=. .venv-torch/bin/python -m sgmse_mlx.convert \
+    --ckpt checkpoints/ears_wham_48k.ckpt \
+    --out-weights ears.safetensors --out-config ears.config.json --sr 48000
+# enhance with explicit artifacts (pure MLX, no torch)
+PYTHONPATH=. .venv/bin/python -m sgmse_mlx.enhance \
+    --weights ears.safetensors --config ears.config.json \
+    --input noisy.wav --output enhanced.wav
 ```
 
 ## Tests

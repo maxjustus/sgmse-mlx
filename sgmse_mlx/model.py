@@ -47,7 +47,19 @@ class ScoreModel:
         self.sigma_data = sigma_data
 
     @classmethod
-    def from_pretrained(cls, weights_path, config_path):
+    def from_pretrained(cls, name_or_weights, config_path=None, cache_dir=None):
+        """Load a model.
+
+        - ``from_pretrained("vb-demand")``: resolve a registered model name,
+          downloading + converting on first use (cached; see sgmse_mlx.pretrained).
+        - ``from_pretrained(weights_path, config_path)``: load explicit artifacts.
+        """
+        if config_path is None:
+            from sgmse_mlx.pretrained import ensure_model
+            weights_path, config_path = ensure_model(name_or_weights, cache_dir)
+        else:
+            weights_path = name_or_weights
+
         with open(config_path) as f:
             cfg = json.load(f)
 

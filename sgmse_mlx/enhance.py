@@ -15,8 +15,10 @@ from sgmse_mlx.model import ScoreModel
 
 def main():
     parser = argparse.ArgumentParser(description="Enhance a noisy wav with SGMSE (MLX).")
-    parser.add_argument("--weights", required=True, help="Path to the converted safetensors weights.")
-    parser.add_argument("--config", required=True, help="Path to the model config JSON.")
+    parser.add_argument("--model", help="Registered model name (e.g. vb-demand); downloads + "
+                                        "converts on first use, then caches. See sgmse_mlx.download --list.")
+    parser.add_argument("--weights", help="Path to converted safetensors weights (with --config).")
+    parser.add_argument("--config", help="Path to the model config JSON (with --weights).")
     parser.add_argument("--input", required=True, help="Noisy input wav.")
     parser.add_argument("--output", required=True, help="Enhanced output wav.")
     parser.add_argument("--N", type=int, default=30, help="Number of reverse diffusion steps.")
@@ -26,7 +28,12 @@ def main():
     parser.add_argument("--corrector_steps", type=int, default=1, help="Corrector steps per reverse step.")
     args = parser.parse_args()
 
-    model = ScoreModel.from_pretrained(args.weights, args.config)
+    if args.model:
+        model = ScoreModel.from_pretrained(args.model)
+    elif args.weights and args.config:
+        model = ScoreModel.from_pretrained(args.weights, args.config)
+    else:
+        parser.error("provide either --model NAME, or both --weights and --config")
 
     y, sr = sf.read(args.input, dtype="float32", always_2d=True)
     y = y[:, 0]  # take first channel (mono)
