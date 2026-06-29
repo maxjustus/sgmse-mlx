@@ -30,8 +30,13 @@ def extract_dnn_names(state_dict):
     return [k[len("dnn."):] for k in state_dict if k.startswith("dnn.")]
 
 
-def build_config(hp):
-    """Inference config from ckpt hyper_parameters."""
+def build_config(hp, sr_override=None):
+    """Inference config from ckpt hyper_parameters.
+
+    The checkpoint does not reliably record the sample rate (hp['sr'] is often
+    None even for 48 kHz models), so callers can pass sr_override (e.g. 48000
+    for the EARS-WHAM / EARS-Reverb 48 kHz checkpoints).
+    """
     return {
         "backbone": hp["backbone"],
         "sde": hp["sde"],
@@ -42,7 +47,7 @@ def build_config(hp):
             "N": 30,
         },
         "t_eps": hp["t_eps"],
-        "sr": hp.get("sr") or 16000,
+        "sr": sr_override or hp.get("sr") or 16000,
         "n_fft": hp["n_fft"],
         "hop_length": hp["hop_length"],
         "window": hp.get("window", "hann"),
@@ -54,7 +59,7 @@ def build_config(hp):
     }
 
 
-def convert(ckpt_path, out_weights, out_config):
+def convert(ckpt_path, out_weights, out_config, sr_override=None):
     """Convert ckpt -> (weights dict, config dict, loaded ckpt)."""
     ck = torch.load(ckpt_path, map_location="cpu", weights_only=False)
     state_dict = ck["state_dict"]
@@ -73,18 +78,18 @@ def convert(ckpt_path, out_weights, out_config):
 
     mx.save_safetensors(out_weights, weights)
 
-    config = build_config(dict(ck["hyper_parameters"]))
+    config = build_config(dict(ck["hyper_parameters"]), sr_override=sr_override)
     with open(out_config, "w") as f:
         json.dump(config, f, indent=2)
 
     return weights, config, ck
 
 
-def validate_strict_load(out_weights):
-    """Build a default MLX NCSNpp and strict-load the safetensors into it."""
-    from sgmse_mlx.backbones import NCSNpp
+def validate_strict_load(out_weights, config):
+    """Build the config's MLX backbone and strict-load the safetensors into it."""
+    from sgmse_mlx.backbones.shared import BackboneRegistry
 
-    model = NCSNpp()
+    model = BackboneRegistry.get_by_name(config["backbone"])()
     weights = mx.load(out_weights)
     model.load_weights(list(weights.items()), strict=True)
     return True
@@ -112,18 +117,20 @@ def main():
     ap.add_argument("--ckpt", required=True, help="Path to PyTorch-Lightning .ckpt")
     ap.add_argument("--out-weights", required=True, help="Output .safetensors path")
     ap.add_argument("--out-config", required=True, help="Output .config.json path")
+    ap.add_argument("--sr", type=int, default=None,
+                    help="Sample rate override (use 48000 for the 48 kHz EARS checkpoints)")
     args = ap.parse_args()
 
-    weights, config, ck = convert(args.ckpt, args.out_weights, args.out_config)
+    weights, config, ck = convert(args.ckpt, args.out_weights, args.out_config, sr_override=args.sr)
     dnn_names = extract_dnn_names(ck["state_dict"])
 
-    loaded = validate_strict_load(args.out_weights)
+    loaded = validate_strict_load(args.out_weights, config)
     used_ema, n_differing = check_used_ema(ck, dnn_names)
 
     print(f"converted {len(weights)} weights")
     print(f"weights -> {args.out_weights}")
     print(f"config  -> {args.out_config}")
-    print(f"loads_into_mlx_ncsnpp_strict = {loaded}")
+    print(f"loads_into_backbone_strict ({config['backbone']}) = {loaded}")
     print(f"used_ema_not_raw = {used_ema} ({n_differing}/{len(dnn_names)} params differ from raw)")
     print("config:")
     print(json.dumps(config, indent=2))
