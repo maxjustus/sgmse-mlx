@@ -4,7 +4,7 @@ Builds the upstream torch NCSNpp and the MLX NCSNpp, copies weights by name
 using an INDEPENDENT transpose helper, and compares forward outputs in-process.
 
 Run:
-  cd /Users/audio/dev/audio/sgmse-mlx && PYTHONPATH=. .venv-torch/bin/python sgmse_mlx/tests/verify_ncsnpp.py
+  cd <repo> && PYTHONPATH=. .venv-torch/bin/python sgmse_mlx/tests/verify_ncsnpp.py
 """
 import numpy as np
 import torch

@@ -7,6 +7,12 @@ conv kernels, transposed from torch OIHW to MLX OHWI ``(0, 2, 3, 1)``; all other
 tensors are copied unchanged. The result is written as a safetensors file plus a
 JSON config carrying the SDE/STFT hyper-parameters needed for inference.
 
+Scope: the published checkpoints (ncsnpp / ncsnpp_48k / ncsnpp_v2) use only
+Conv2d weights and have no buffers, which this converter handles. DCUNet would
+additionally need the ConvTranspose2d transpose ``(1, 2, 3, 0)`` and its
+ComplexBatchNorm running-stat buffers; it has no public checkpoint, and the
+param/buffer count assert below refuses such a checkpoint rather than mis-convert.
+
 Run in the torch/parity env (needs ``torch`` and ``mlx``).
 """
 import argparse
@@ -77,8 +83,12 @@ def convert(ckpt_path, out_weights, out_config, sr_override=None):
     state_dict = ck["state_dict"]
     dnn_names = extract_dnn_names(state_dict)
     shadow = ck["ema"]["shadow_params"]
-    assert len(dnn_names) == len(shadow), \
-        f"name/shadow count mismatch: {len(dnn_names)} vs {len(shadow)}"
+    assert len(dnn_names) == len(shadow), (
+        f"dnn state_dict keys ({len(dnn_names)}) != ema shadow_params ({len(shadow)}). "
+        "The shadow params cover nn.Parameters only; a mismatch means the backbone has "
+        "registered buffers (e.g. DCUNet's ComplexBatchNorm), which this converter does "
+        "not support."
+    )
 
     weights = {}
     for i, name in enumerate(dnn_names):

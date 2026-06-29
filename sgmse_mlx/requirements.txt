@@ -1,0 +1,11 @@
+# Runtime (inference) dependencies for the MLX port.
+# MLX < 0.31 lacks the complex .real/.imag accessors and conv_transpose handling
+# the backbones rely on; tested on 0.31.2.
+mlx>=0.31
+numpy
+soundfile
+soxr
+
+# Checkpoint conversion (one-time, first use) additionally needs PyTorch and the
+# upstream sgmse package importable:
+#   torch  pytorch-lightning  torchaudio  gdown

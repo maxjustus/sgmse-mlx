@@ -37,7 +37,7 @@ def test_sb_sampler_runs():
         return 0.5 * xt + 0.5 * yy
 
     for kind in ("ode", "sde"):
-        out, n = sampling.get_sb_sampler(sde, model, y, sampler_type=kind, n_steps=sde.N)()
+        out, n = sampling.get_sb_sampler(sde, model, y, sampler_type=kind)()
         mx.eval(out)
         arr = np.array(out)
         assert arr.shape == shape, (kind, arr.shape)

@@ -171,7 +171,7 @@ class ScoreModel:
 
     def enhance(
         self, y, predictor="reverse_diffusion", corrector="ald",
-        N=30, corrector_steps=1, snr=0.5,
+        N=None, corrector_steps=1, snr=0.5,
     ):
         """One-call enhancement of a noisy waveform.
 
@@ -198,7 +198,7 @@ class ScoreModel:
                 corrector_steps=corrector_steps, snr=snr,
             )
         elif sde_name == "SBVESDE":
-            sampler = self.get_sb_sampler(Y, sampler_type=self.sde.sampler_type)
+            sampler = self.get_sb_sampler(Y, sampler_type=self.sde.sampler_type, N=N)
         else:
             raise ValueError(f"enhance() supports OUVESDE/SBVESDE, got {sde_name}")
         sample, _nfe = sampler()

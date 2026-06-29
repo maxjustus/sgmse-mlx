@@ -2,7 +2,7 @@
 
 Run in the PARITY env (torch + mlx + upstream sgmse + sgmse_mlx):
 
-    cd /Users/audio/dev/audio/sgmse-mlx && \
+    cd <repo> && \
         PYTHONPATH=. .venv-torch/bin/python sgmse_mlx/tests/verify_integration.py
 
 This does NOT reuse the parity agent's own script. It independently:

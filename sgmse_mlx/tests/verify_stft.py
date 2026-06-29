@@ -18,7 +18,7 @@ from the implementer's own test):
     test only exercises center=True, batched).
 
 Run:
-    cd /Users/audio/dev/audio/sgmse-mlx && \
+    cd <repo> && \
       PYTHONPATH=. .venv/bin/python sgmse_mlx/tests/verify_stft.py
 """
 import numpy as np

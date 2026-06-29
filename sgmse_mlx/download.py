@@ -44,7 +44,7 @@ def download(name, out_dir):
         print(f"downloading {ref} ...")
         urllib.request.urlretrieve(ref, out)
     sr_flag = f" --sr {sr}" if sr != 16000 else ""
-    print(f"\nconvert with:")
+    print("\nconvert with:")
     print(f"  python -m sgmse_mlx.convert --ckpt {out} "
           f"--out-weights {out_dir}/{name}.safetensors "
           f"--out-config {out_dir}/{name}.config.json{sr_flag}")

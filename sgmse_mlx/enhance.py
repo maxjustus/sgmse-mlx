@@ -21,11 +21,13 @@ def main():
     parser.add_argument("--config", help="Path to the model config JSON (with --weights).")
     parser.add_argument("--input", required=True, help="Noisy input wav.")
     parser.add_argument("--output", required=True, help="Enhanced output wav.")
-    parser.add_argument("--N", type=int, default=30, help="Number of reverse diffusion steps.")
-    parser.add_argument("--snr", type=float, default=0.5, help="Corrector step size (signal-to-noise ratio).")
-    parser.add_argument("--corrector", default="ald", help="Corrector name.")
-    parser.add_argument("--predictor", default="reverse_diffusion", help="Predictor name.")
-    parser.add_argument("--corrector_steps", type=int, default=1, help="Corrector steps per reverse step.")
+    parser.add_argument("--N", type=int, default=None,
+                        help="Number of reverse steps (default: the model's own N, 30 for OUVE / 50 for SB).")
+    # The remaining flags apply to the OUVE predictor-corrector sampler; SB models ignore them.
+    parser.add_argument("--snr", type=float, default=0.5, help="OUVE corrector step size (signal-to-noise ratio).")
+    parser.add_argument("--corrector", default="ald", help="OUVE corrector name.")
+    parser.add_argument("--predictor", default="reverse_diffusion", help="OUVE predictor name.")
+    parser.add_argument("--corrector_steps", type=int, default=1, help="OUVE corrector steps per reverse step.")
     args = parser.parse_args()
 
     if args.model:

@@ -32,11 +32,11 @@ End-to-end validated against PyTorch on three pretrained models:
 
 ## Setup
 
-Inference needs only MLX + audio I/O:
+Inference needs only MLX + audio I/O (MLX >= 0.31, see `sgmse_mlx/requirements.txt`):
 
 ```
 uv venv .venv
-uv pip install --python .venv/bin/python mlx numpy soundfile soxr
+uv pip install --python .venv/bin/python -r sgmse_mlx/requirements.txt
 ```
 
 Checkpoint conversion (a one-time offline step) additionally needs PyTorch to read the

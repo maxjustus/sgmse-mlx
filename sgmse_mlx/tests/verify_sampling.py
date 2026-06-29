@@ -6,7 +6,7 @@ using a numpy/complex64 oracle. Noise is injected identically into both the
 real MLX code path and the numpy reference so the comparison is deterministic.
 
 Run:
-  cd /Users/audio/dev/audio/sgmse-mlx && PYTHONPATH=. .venv/bin/python sgmse_mlx/tests/verify_sampling.py
+  cd <repo> && PYTHONPATH=. .venv/bin/python sgmse_mlx/tests/verify_sampling.py
 """
 import math
 import numpy as np

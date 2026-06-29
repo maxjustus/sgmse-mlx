@@ -6,7 +6,7 @@ reference see identical float32/complex64 values; residual error is pure compute
 precision.
 
 Run:
-  cd /Users/audio/dev/audio/sgmse-mlx && \
+  cd <repo> && \
   PYTHONPATH=. .venv/bin/python sgmse_mlx/tests/verify_sdes.py
 """
 import warnings
