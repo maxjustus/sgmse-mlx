@@ -223,13 +223,21 @@ class SBVESDE(SDE):
     def _sigmas_alphas(self, t):
         alpha_t = mx.ones_like(t)
         alpha_T = mx.ones_like(t)
-        sigma_t = mx.sqrt((self.c * (self.k**(2 * t) - 1.0))
-            / (2 * np.log(self.k)))                                            # Table 1
-        sigma_T = mx.sqrt((self.c * (self.k**(2 * self.T) - 1.0))
-            / (2 * np.log(self.k)))                                            # Table 1
+        # Compute sigma_t^2 and sigma_T^2 with the SAME float32 expression (k and
+        # the denominator as mx float32, T as a t-shaped array) so that at t == T
+        # the two cancel exactly and sigma_bart collapses to sqrt(eps). Computing
+        # sigma_T via python/np.log (float64) while sigma_t is float32 leaves a
+        # ~1e-7 residual that blows up the SB sampler's first step (it divides by
+        # sigma_bar_prev at time_prev == T).                                    # Table 1
+        kk = mx.array(self.k)
+        two_logk = 2.0 * mx.log(kk)
+        sig2_t = self.c * (kk ** (2.0 * t) - 1.0) / two_logk
+        sig2_T = self.c * (kk ** (2.0 * self.T * mx.ones_like(t)) - 1.0) / two_logk
+        sigma_t = mx.sqrt(sig2_t)
+        sigma_T = mx.sqrt(sig2_T)
 
         alpha_bart = alpha_t / (alpha_T + self.eps)                            # below Eq. (9)
-        sigma_bart = mx.sqrt(sigma_T**2 - sigma_t**2 + self.eps)               # below Eq. (9)
+        sigma_bart = mx.sqrt(sig2_T - sig2_t + self.eps)                       # below Eq. (9)
 
         return sigma_t, sigma_T, sigma_bart, alpha_t, alpha_T, alpha_bart
 

@@ -11,7 +11,7 @@ from sgmse_mlx.util import Registry
 
 __all__ = [
     "PredictorRegistry", "CorrectorRegistry", "Predictor", "Corrector",
-    "get_pc_sampler",
+    "get_pc_sampler", "get_sb_sampler",
 ]
 
 
@@ -187,3 +187,60 @@ def get_pc_sampler(
         return x_result, ns
 
     return pc_sampler
+
+
+def get_sb_sampler(sde, model, y, eps=1e-4, n_steps=50, sampler_type="ode", **kwargs):
+    """Schrödinger-Bridge sampler (ported from sgmse/sampling/__init__.py:145-249).
+
+    ``model(xt, y, time)`` returns the data-prediction estimate. The 'ode' path
+    (SBVESDE default) is deterministic; 'sde' adds CN(0,1) noise per step.
+    """
+    def _b(v):
+        return v[:, None, None, None]
+
+    def sde_sampler():
+        xt = y[:, [0], :, :]
+        time_steps = mx.linspace(sde.T, eps, sde.N + 1)
+        time_prev = time_steps[0] * mx.ones(xt.shape[0])
+        sigma_prev, sigma_T, sigma_bar_prev, alpha_prev, alpha_T, alpha_bar_prev = sde._sigmas_alphas(time_prev)
+        for i in range(1, sde.N + 1):
+            time = time_steps[i] * mx.ones(xt.shape[0])
+            sigma_t, sigma_T, sigma_bart, alpha_t, alpha_T, alpha_bart = sde._sigmas_alphas(time)
+            current_estimate = model(xt, y, time)
+            weight_prev = alpha_t * sigma_t ** 2 / (alpha_prev * sigma_prev ** 2 + sde.eps)
+            tmp = 1 - sigma_t ** 2 / (sigma_prev ** 2 + sde.eps)
+            weight_estimate = alpha_t * tmp
+            weight_z = alpha_t * sigma_t * mx.sqrt(tmp)
+            z_norm = complex_randn_like(xt)
+            wz = 0.0 if i == sde.N else _b(weight_z)
+            xt = _b(weight_prev) * xt + _b(weight_estimate) * current_estimate + wz * z_norm
+            alpha_prev, sigma_prev, sigma_bar_prev = alpha_t, sigma_t, sigma_bart
+        return xt, n_steps
+
+    def ode_sampler():
+        xt = y
+        time_steps = mx.linspace(sde.T, eps, sde.N + 1)
+        time_prev = time_steps[0] * mx.ones(xt.shape[0])
+        sigma_prev, sigma_T, sigma_bar_prev, alpha_prev, alpha_T, alpha_bar_prev = sde._sigmas_alphas(time_prev)
+        for i in range(1, sde.N + 1):
+            time = time_steps[i] * mx.ones(xt.shape[0])
+            sigma_t, sigma_T, sigma_bart, alpha_t, alpha_T, alpha_bart = sde._sigmas_alphas(time)
+            current_estimate = model(xt, y, time)
+            weight_prev = alpha_t * sigma_t * sigma_bart / (alpha_prev * sigma_prev * sigma_bar_prev + sde.eps)
+            weight_estimate = (
+                alpha_t / (sigma_T ** 2 + sde.eps)
+                * (sigma_bart ** 2 - sigma_bar_prev * sigma_t * sigma_bart / (sigma_prev + sde.eps))
+            )
+            weight_prior_mean = (
+                alpha_t / (alpha_T * sigma_T ** 2 + sde.eps)
+                * (sigma_t ** 2 - sigma_prev * sigma_t * sigma_bart / (sigma_bar_prev + sde.eps))
+            )
+            xt = _b(weight_prev) * xt + _b(weight_estimate) * current_estimate + _b(weight_prior_mean) * y
+            alpha_prev, sigma_prev, sigma_bar_prev = alpha_t, sigma_t, sigma_bart
+        return xt, n_steps
+
+    if sampler_type == "sde":
+        return sde_sampler
+    elif sampler_type == "ode":
+        return ode_sampler
+    raise ValueError("Invalid sampler_type. Choose 'ode' or 'sde'.")

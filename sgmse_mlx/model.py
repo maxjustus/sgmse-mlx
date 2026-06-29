@@ -151,6 +151,12 @@ class ScoreModel:
         kwargs = {"eps": self.t_eps, **kwargs}
         return sampling.get_pc_sampler(predictor_name, corrector_name, sde=sde, score_fn=self, y=y, **kwargs)
 
+    def get_sb_sampler(self, y, sampler_type="ode", N=None, **kwargs):
+        """Mirror ``sgmse/model.py:392-397`` for the Schrödinger-Bridge sampler."""
+        sde = self.sde.copy()
+        sde.N = self.sde.N if N is None else N
+        return sampling.get_sb_sampler(sde, self, y=y, sampler_type=sampler_type, **kwargs)
+
     def enhance(
         self, y, predictor="reverse_diffusion", corrector="ald",
         N=30, corrector_steps=1, snr=0.5,
@@ -173,13 +179,16 @@ class ScoreModel:
         Y = self._forward_transform(self._stft(y))[None]  # (1, 1, F, T)
         Y = stft_ops.pad_spec(Y)
 
-        if self.sde.__class__.__name__ != "OUVESDE":
-            raise ValueError(f"enhance() only supports OUVESDE, got {self.sde.__class__.__name__}")
-
-        sampler = self.get_pc_sampler(
-            predictor, corrector, Y, N=N,
-            corrector_steps=corrector_steps, snr=snr,
-        )
+        sde_name = self.sde.__class__.__name__
+        if sde_name == "OUVESDE":
+            sampler = self.get_pc_sampler(
+                predictor, corrector, Y, N=N,
+                corrector_steps=corrector_steps, snr=snr,
+            )
+        elif sde_name == "SBVESDE":
+            sampler = self.get_sb_sampler(Y, sampler_type=self.sde.sampler_type)
+        else:
+            raise ValueError(f"enhance() supports OUVESDE/SBVESDE, got {sde_name}")
         sample, _nfe = sampler()
         x_hat = self.to_audio(sample.squeeze(), T_orig)
         x_hat = x_hat * norm_factor

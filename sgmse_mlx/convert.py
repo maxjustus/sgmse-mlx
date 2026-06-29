@@ -37,15 +37,19 @@ def build_config(hp, sr_override=None):
     None even for 48 kHz models), so callers can pass sr_override (e.g. 48000
     for the EARS-WHAM / EARS-Reverb 48 kHz checkpoints).
     """
+    sde = hp["sde"]
+    if sde == "ouve":
+        sde_kwargs = {"theta": hp["theta"], "sigma_min": hp["sigma_min"],
+                      "sigma_max": hp["sigma_max"], "N": 30}
+    elif sde == "sbve":
+        sde_kwargs = {"k": hp["k"], "c": hp["c"], "N": 50}
+    else:
+        raise ValueError(f"unsupported sde for conversion: {sde}")
+
     return {
         "backbone": hp["backbone"],
-        "sde": hp["sde"],
-        "sde_kwargs": {
-            "theta": hp["theta"],
-            "sigma_min": hp["sigma_min"],
-            "sigma_max": hp["sigma_max"],
-            "N": 30,
-        },
+        "sde": sde,
+        "sde_kwargs": sde_kwargs,
         "t_eps": hp["t_eps"],
         "sr": sr_override or hp.get("sr") or 16000,
         "n_fft": hp["n_fft"],
@@ -56,6 +60,14 @@ def build_config(hp, sr_override=None):
         "transform_type": hp["transform_type"],
         "normalize": hp["normalize"],
         "num_frames": hp["num_frames"],
+        # ncsnpp_v2 / data-prediction params (ignored by the 'ncsnpp' score path);
+        # c_in/c_out/c_skip are compared as strings in model.py.
+        "loss_type": hp.get("loss_type", "score_matching"),
+        "network_scaling": hp.get("network_scaling"),
+        "c_in": str(hp.get("c_in", "1")),
+        "c_out": str(hp.get("c_out", "1")),
+        "c_skip": str(hp.get("c_skip", "0")),
+        "sigma_data": hp.get("sigma_data", 0.1),
     }
 
 
