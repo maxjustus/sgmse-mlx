@@ -1,0 +1,111 @@
+# SGMSE-MLX
+
+An inference port of [SGMSE](https://github.com/sp-uhh/sgmse) (score-based speech
+enhancement / dereverberation) to Apple's [MLX](https://github.com/ml-explore/mlx)
+framework. Runs the published PyTorch checkpoints on Apple Silicon (Metal) without
+PyTorch or CUDA at inference time.
+
+The original PyTorch code lives in the sibling `sgmse/` package (MIT licensed) and is
+kept as a reference and numerical oracle for the test suite. This package (`sgmse_mlx/`)
+is a from-scratch MLX reimplementation of the inference path.
+
+## What is ported
+
+Backbones (all four, verified against the PyTorch forward pass with identical weights):
+
+| backbone     | params | parity vs torch (rel err) | checkpoints |
+| ------------ | ------ | ------------------------- | ----------- |
+| `ncsnpp`     | 65.6M  | ~7e-8 (random) / ~8e-6 (real-weight score) | VoiceBank-DEMAND, WSJ0-CHiME3, WSJ0-REVERB (16k) |
+| `ncsnpp_48k` | 64.7M  | ~6e-7 (random) / ~2e-6 (real-weight score) | EARS-WHAM, EARS-Reverb (48k) |
+| `ncsnpp_v2`  | 65.6M  | ~3e-6 (random) / ~1e-4 (real-weight score) | Schrödinger-Bridge (SB_VB-DMD), ICASSP'25 objectives |
+| `dcunet`     | 3.6M   | ~6e-7 (random) | no public checkpoint (structural parity only) |
+
+SDEs: `ouve` (OUVE), `sbve` (Schrödinger-Bridge VE). Samplers: predictor-corrector (`pc`)
+and Schrödinger-Bridge (`sb`, ode/sde). The OUVE black-box ODE sampler (scipy) is not
+ported (the published OUVE checkpoints use `pc`).
+
+End-to-end validated against PyTorch on three pretrained models:
+
+- VoiceBank-DEMAND (`ncsnpp`/`ouve`/`pc`, 16k) — injected-noise waveform parity 2.5e-6 (Pearson 1.000000)
+- EARS-WHAM (`ncsnpp_48k`/`ouve`/`pc`, 48k) — score parity ~2e-6
+- SB_VB-DMD (`ncsnpp_v2`/`sbve`/`ode`, 16k) — 50-step ODE sampler parity 2.7e-2 (Pearson 0.99999991, fp32 accumulation)
+
+## Setup
+
+Inference needs only MLX + audio I/O:
+
+```
+uv venv .venv
+uv pip install --python .venv/bin/python mlx numpy soundfile soxr
+```
+
+Checkpoint conversion (a one-time offline step) additionally needs PyTorch to read the
+`.ckpt`/`.pt` and the upstream `sgmse` package to be importable:
+
+```
+uv venv .venv-torch
+uv pip install --python .venv-torch/bin/python torch numpy mlx pytorch-lightning torchaudio
+```
+
+## Usage
+
+1. Download a checkpoint (see the upstream README for links), e.g. VoiceBank-DEMAND:
+
+```
+.venv-torch/bin/python -m gdown 1_H3EXvhcYBhOZ9QNUcD5VZHc6ktrRbwQ -O vb_demand.ckpt
+```
+
+2. Convert it to MLX weights + a config (runs in the torch env):
+
+```
+PYTHONPATH=. .venv-torch/bin/python -m sgmse_mlx.convert \
+    --ckpt vb_demand.ckpt --out-weights vb.safetensors --out-config vb.config.json
+```
+
+The converter folds the EMA weights, transposes conv weights to MLX's NHWC layout, and
+writes the inference config from the checkpoint's hyperparameters. For the 48 kHz EARS
+checkpoints (which don't record a sample rate), pass `--sr 48000`.
+
+3. Enhance audio (runs in the pure MLX env, no torch):
+
+```
+PYTHONPATH=. .venv/bin/python -m sgmse_mlx.enhance \
+    --weights vb.safetensors --config vb.config.json \
+    --input noisy.wav --output enhanced.wav
+```
+
+Or from Python:
+
+```python
+from sgmse_mlx.model import ScoreModel
+model = ScoreModel.from_pretrained("vb.safetensors", "vb.config.json")
+enhanced = model.enhance(noisy_waveform)  # numpy float32, 1-D
+```
+
+## Tests
+
+Pure-MLX tests (no torch):
+
+```
+PYTHONPATH=. .venv/bin/python sgmse_mlx/tests/test_stft.py
+PYTHONPATH=. .venv/bin/python sgmse_mlx/tests/test_sdes.py
+PYTHONPATH=. .venv/bin/python sgmse_mlx/tests/test_sampling.py
+PYTHONPATH=. .venv/bin/python sgmse_mlx/tests/test_sb_sampler.py
+```
+
+Parity tests against the PyTorch reference (need the `.venv-torch` env):
+
+```
+PYTHONPATH=. .venv-torch/bin/python sgmse_mlx/tests/test_layers.py
+PYTHONPATH=. .venv-torch/bin/python sgmse_mlx/tests/test_backbones_decollapsed.py
+PYTHONPATH=. .venv-torch/bin/python sgmse_mlx/tests/test_dcunet.py
+```
+
+## Notes
+
+- Complex spectrograms are carried as MLX `complex64`; the backbones split to real
+  channels internally. STFT/ISTFT are implemented on top of `mlx.core.fft.rfft/irfft`.
+- Convolutions are channels-last (NHWC); the converter transposes PyTorch conv weights
+  accordingly (`(O,I,kH,kW)->(O,kH,kW,I)`, and `(I,O,kH,kW)->(O,kH,kW,I)` for transposed
+  convolutions in DCUNet).
+- This is inference only — no training, loss functions, or data pipeline are ported.
