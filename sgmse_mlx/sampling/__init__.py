@@ -182,6 +182,7 @@ def get_pc_sampler(
             vec_t = mx.ones(y.shape[0]) * t
             xt, xt_mean = corrector.update_fn(xt, y, vec_t)
             xt, xt_mean = predictor.update_fn(xt, y, vec_t, stepsize)
+            mx.eval(xt, xt_mean)  # materialize per step to bound the graph/memory
         x_result = xt_mean if denoise else xt
         ns = sde.N * (corrector.n_steps + 1)
         return x_result, ns
@@ -214,6 +215,7 @@ def get_sb_sampler(sde, model, y, eps=1e-4, sampler_type="ode"):
             z_norm = complex_randn_like(xt)
             wz = 0.0 if i == sde.N else _b(weight_z)
             xt = _b(weight_prev) * xt + _b(weight_estimate) * current_estimate + wz * z_norm
+            mx.eval(xt)  # materialize per step to bound the graph/memory
             alpha_prev, sigma_prev = alpha_t, sigma_t
         return xt, sde.N
 
@@ -235,6 +237,7 @@ def get_sb_sampler(sde, model, y, eps=1e-4, sampler_type="ode"):
                 * (sigma_t ** 2 - sigma_prev * sigma_t * sigma_bart / (sigma_bar_prev + sde.eps))
             )
             xt = _b(weight_prev) * xt + _b(weight_estimate) * current_estimate + _b(weight_prior_mean) * y
+            mx.eval(xt)  # materialize per step to bound the graph/memory
             alpha_prev, sigma_prev, sigma_bar_prev = alpha_t, sigma_t, sigma_bart
         return xt, sde.N
 

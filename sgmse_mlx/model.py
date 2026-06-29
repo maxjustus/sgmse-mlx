@@ -22,10 +22,14 @@ class ScoreModel:
         self, backbone, dnn, sde, t_eps, sr, n_fft, hop_length, window,
         spec_factor, spec_abs_exponent, transform_type, normalize, num_frames,
         loss_type="score_matching", network_scaling=None,
-        c_in="1", c_out="1", c_skip="0", sigma_data=0.1,
+        c_in="1", c_out="1", c_skip="0", sigma_data=0.1, compile=True,
     ):
         self.backbone = backbone
         self.dnn = dnn
+        # The backbone is called N*(corrector_steps+1) times per enhance with
+        # fixed shapes, so mx.compile's trace cost is amortized. Inference-only
+        # (weights are constant), so the compiled graph is numerically equivalent.
+        self._dnn = mx.compile(dnn) if compile else dnn
         self.sde = sde
         self.t_eps = t_eps
         self.sr = sr
@@ -47,7 +51,7 @@ class ScoreModel:
         self.sigma_data = sigma_data
 
     @classmethod
-    def from_pretrained(cls, name_or_weights, config_path=None, cache_dir=None):
+    def from_pretrained(cls, name_or_weights, config_path=None, cache_dir=None, compile=True):
         """Load a model.
 
         - ``from_pretrained("vb-demand")``: resolve a registered model name,
@@ -81,6 +85,7 @@ class ScoreModel:
             network_scaling=cfg.get("network_scaling"),
             c_in=cfg.get("c_in", "1"), c_out=cfg.get("c_out", "1"),
             c_skip=cfg.get("c_skip", "0"), sigma_data=cfg.get("sigma_data", 0.1),
+            compile=compile,
         )
 
     def __call__(self, x_t, y, t):
@@ -89,7 +94,7 @@ class ScoreModel:
         Callable as ``score_fn(x, y, t)`` the way the PC sampler expects.
         """
         if self.backbone == "ncsnpp_v2":
-            F = self.dnn(self._c_in(t) * x_t, self._c_in(t) * y, t)
+            F = self._dnn(self._c_in(t) * x_t, self._c_in(t) * y, t)
             if self.network_scaling == "1/sigma":
                 std = self.sde._std(t)
                 F = F / std[:, None, None, None]
@@ -107,7 +112,7 @@ class ScoreModel:
                 raise ValueError(f"Invalid loss type: {self.loss_type}")
         else:
             dnn_input = mx.concatenate([x_t, y], axis=1)
-            return -self.dnn(dnn_input, t)
+            return -self._dnn(dnn_input, t)
 
     def _c_in(self, t):
         if self.c_in == "1":

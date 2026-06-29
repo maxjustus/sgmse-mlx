@@ -28,12 +28,14 @@ def main():
     parser.add_argument("--corrector", default="ald", help="OUVE corrector name.")
     parser.add_argument("--predictor", default="reverse_diffusion", help="OUVE predictor name.")
     parser.add_argument("--corrector_steps", type=int, default=1, help="OUVE corrector steps per reverse step.")
+    parser.add_argument("--no-compile", dest="compile", action="store_false",
+                        help="Disable mx.compile of the backbone (compiled by default).")
     args = parser.parse_args()
 
     if args.model:
-        model = ScoreModel.from_pretrained(args.model)
+        model = ScoreModel.from_pretrained(args.model, compile=args.compile)
     elif args.weights and args.config:
-        model = ScoreModel.from_pretrained(args.weights, args.config)
+        model = ScoreModel.from_pretrained(args.weights, args.config, compile=args.compile)
     else:
         parser.error("provide either --model NAME, or both --weights and --config")
 
